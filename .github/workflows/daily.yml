@@ -1,33 +1,42 @@
 name: Gerar haikai diário
 
 on:
-  schedule:
-    - cron: "0 2 * * *"   # meia-noite horário de Brasília (UTC-3)
-    - cron: "0 14 * * *"  # meio-dia horário de Brasília (UTC-3)
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  generate:
+  test:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 25
     steps:
-      - name: Checkout do repositório
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "20"
-
-      - name: Gerar haikai
+      - name: Validar configuração
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: node scripts/generate.js
-
-      - name: Commit e push se houve mudança
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AUTORAIS_JSON: ${{ secrets.AUTORAIS_JSON }}
+          HAIKAI_TEST_PASSWORD: ${{ secrets.HAIKAI_TEST_PASSWORD }}
         run: |
-          git config user.name "haikai-bot"
-          git config user.email "bot@haikai-diario.com"
-          git add data/haikais.json
-          git diff --staged --quiet || git commit -m "haikai: $(date +'%Y-%m-%d %H:%M')"
-          git push
+          test -n "$OPENAI_API_KEY" && test -n "$AUTORAIS_JSON" && test -n "$HAIKAI_TEST_PASSWORD" || { echo "Secrets de teste incompletos"; exit 1; }
+          node --check scripts/generate-v2.js
+      - name: Gerar candidatos sem publicar
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AUTORAIS_JSON: ${{ secrets.AUTORAIS_JSON }}
+          HAIKAI_OUTPUT: ${{ runner.temp }}/haikai-v2-teste.json
+        run: node scripts/generate-v2.js
+      - name: Criptografar resultado privado
+        env:
+          HAIKAI_TEST_PASSWORD: ${{ secrets.HAIKAI_TEST_PASSWORD }}
+        run: |
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -in "$RUNNER_TEMP/haikai-v2-teste.json" -out "$RUNNER_TEMP/haikai-v2-teste.enc" -pass env:HAIKAI_TEST_PASSWORD
+          rm -f "$RUNNER_TEMP/haikai-v2-teste.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: haikai-v2-teste-criptografado
+          path: ${{ runner.temp }}/haikai-v2-teste.enc
+          retention-days: 3
