@@ -7,6 +7,13 @@ const MODEL = "gpt-6.2-sol";
 const FORM = "Exatamente três versos não vazios, sem título ou pontuação de qualquer espécie (inclusive hífen, travessão e apóstrofo). Reformule palavras que exigem pontuação ortográfica, sem erros de grafia. Acentos são permitidos. Prefira minúsculas e dicção natural. Métrica, rima e comprimento livres. Quando houver narrador em primeira pessoa, sua voz deve ser masculina ou sem marca de gênero. Personagens femininas e referências a mulheres são permitidas. Nunca atribua ao narrador adjetivos ou particípios femininos. Preserve essa regra em inglês e espanhol.";
 const STYLE = "Poesia breve brasileira, íntima, observadora, curiosa, reflexiva e por vezes irônica ou sensual. Encontre poesia no mundo como ele é. Prefira palavras naturais a palavras ornamentais. Alterne cenas concretas, reflexões abstratas, humor, ciência, contradições humanas, intimidade, memória, corpo, natureza, tecnologia e pequenos gestos. Permita primeira e segunda pessoa, elipse, repetição intencional e linguagem coloquial. Não imponha uma técnica, moral, reviravolta ou metáfora no terceiro verso. Evite frases motivacionais, profundidade simulada e clichês automáticos. Não proíba palavras por frequência; evite repetir ideias, imagens e estruturas reconhecíveis. Originais são referências de sensibilidade, nunca material para copiar ou parafrasear.";
 const CREATIVE_FREEDOM = "Os poemas podem ser contemplativos, filosóficos, engraçados, sensuais, melancólicos, banais, experimentais ou qualquer outra coisa que surja naturalmente. Não há categorias obrigatórias nem proporções a cumprir. Um poema pode ter apenas três palavras ou versos longos. Não é obrigatório ter cena concreta, surpresa, metáfora, lição ou mensagem profunda. A clareza não exige explicar tudo; ambiguidade produtiva e elipse são bem-vindas. Humor basta por si. Não escreva para obter aprovação de um júri. Escreva como quem encontra poesia enquanto vive.";
+const TERRITORIES = ["ciência e fenômenos físicos","existência e consciência","natureza e animais","amor e intimidade","infância e memória","corpo e envelhecimento","tecnologia e futuro","sociedade e convenções","trabalho e dinheiro","tempo e impermanência","linguagem e identidade","sonhos e realidade","arte e criação","cidade e desconhecidos","hábitos e liberdade","completamente livre"];
+const PERSPECTIVES = ["humor","paradoxo","contemplação","inversão de perspectiva","introspecção","absurdo","curiosidade","experimentação","ternura","questionamento","contradição humana","associação inesperada","observação direta","completamente livre"];
+const FORMS = ["minimalismo de poucas palavras","reflexão abstrata","aforismo","imagem sensorial","diálogo implícito","repetição intencional","fragmento","narrativa breve","jogo de linguagem","contraste","expressão direta","completamente livre"];
+function creativeHint() {
+  if(randomInt(5)===0) return {livre:true};
+  return {territorio:sample(TERRITORIES,1)[0],perspectiva:sample(PERSPECTIVES,1)[0],forma:sample(FORMS,1)[0]};
+}
 const usage = { input:0, output:0, cached:0, requests:0 };
 const str = {type:"string"};
 const obj = (properties) => ({type:"object",properties,required:Object.keys(properties),additionalProperties:false});
@@ -60,23 +67,23 @@ async function main() {
   if(!Array.isArray(corpus)||corpus.length!==100||!corpus.every(p=>Array.isArray(p.versos)&&p.versos.length===3&&p.versos.every(v=>typeof v==="string"&&v.trim()))) fail("Corpus deve conter os 100 originais em três versos");
   const originals=corpus.map(p=>p.versos.join("\n"));
   const history=JSON.parse(fs.readFileSync(path.join(__dirname,"../data/haikais.json"),"utf8")).map(h=>h.pt).filter(p=>typeof p==="string");
-  // Optional previous test corpus is used only for duplicate detection, never for scoring.
-  let previous=[];
-  if(process.env.HAIKAI_FEEDBACK_JSON){
-    try {
-      const value=JSON.parse(process.env.HAIKAI_FEEDBACK_JSON);
-      if(!Array.isArray(value)||!value.every(p=>p&&typeof p.poema==="string")) fail("Avaliação humana inválida");
-      previous=value.map(p=>p.poema);
-    } catch {fail("Avaliação humana inválida");}
-  }
+  // Private memory is mandatory for this experiment. No poems or ideas are logged.
+  let previous;
+  try {previous=JSON.parse(process.env.HAIKAI_MEMORY_JSON||"");}
+  catch {fail("Configure HAIKAI_MEMORY_JSON com a memória dos dois testes");}
+  if(!Array.isArray(previous)||previous.length!==60||!previous.every(p=>p&&typeof p.id==="string"&&typeof p.poema==="string"&&p.poema.split("\n").length===3&&typeof p.ideia==="string"&&p.ideia.trim())||new Set(previous.map(p=>p.id)).size!==60)
+    fail("Configure HAIKAI_MEMORY_JSON com 60 poemas e ideias válidos");
   const accepted=[];
-  const avoid=[...originals,...history,...previous];
-  let rejectedForm=0,rejectedDuplicate=0,rejectedReview=0;
+  const avoid=[...originals,...history,...previous.map(p=>p.poema)];
+  const published=history.slice(0,30).map((poema,i)=>({id:"H-"+(i+1),poema}));
+  let rejectedForm=0,rejectedDuplicate=0,rejectedReview=0,rejectedIdea=0;
   const attempts=18;
   for(let attempt=0;attempt<attempts&&accepted.length<30;attempt++){
     const n=Math.min(5,30-accepted.length);
     const refs=sample(originals,20);
-    const generated=await ask("composicao",obj({poemas:arr(poemSchema)}),STYLE+"\n"+FORM+"\n"+CREATIVE_FREEDOM+"\nEscreva "+n+" haikais inéditos em português. Cada poema é uma criação independente. Escolha livremente assunto, perspectiva, extensão e estrutura. Explore possibilidades diferentes sem impor quotas. Os originais são referências de voz, não modelos de frases. Não reproduza os poemas anteriores. Retorne somente os arrays de versos.",{referencias_autorais:refs,publicacoes_recentes:history.slice(0,8),poemas_deste_teste:accepted.slice(-12).map(p=>p.poema)});
+    const hints=Array.from({length:n},()=>creativeHint());
+    const memory=[...previous.map(({id,ideia})=>({id,ideia})),...accepted.map(p=>({id:"N-"+p.id,ideia:p.ideia}))];
+    const generated=await ask("composicao",obj({poemas:arr(poemSchema)}),STYLE+"\n"+FORM+"\n"+CREATIVE_FREEDOM+"\nEscreva "+n+" haikais inéditos em português. Cada poema é uma criação independente. Há um estímulo aleatório por posição: território, perspectiva e forma podem inspirar um ponto de partida, mas você pode mudar ou abandonar qualquer um deles. Não há cotas, não force combinações nem transforme ideias em fórmulas. Se o estímulo for livre, escolha tudo. Experimente pensamento abstrato, síntese e outras maneiras de pensar além de narrar cenas. A memória indica percepções específicas já exploradas: não as reescreva com outros objetos ou sinônimos. Temas amplos e palavras continuam permitidos. As referências autorais ensinam a voz, não são modelos de frases. Não imite a memória. Retorne os arrays de versos na ordem dos estímulos.",{referencias_autorais:refs,estimulos_opcionais:hints,memoria_de_ideias:memory,publicacoes_recentes:published});
     const candidates=[];
     for(const v of (generated.poemas||[]).slice(0,n)){
       const p=lines(v);
@@ -85,13 +92,18 @@ async function main() {
       candidates.push({id:candidates.length+1,poema:p});
     }
     if(candidates.length){
-      const review=await ask("revisao_basica",obj({revisoes:arr(obj({id:{type:"integer"},voz_adequada:{type:"boolean"},sem_incoerencia_evidente:{type:"boolean"},sem_copia_evidente:{type:"boolean"}}))}),FORM+"\nVocê é um revisor de requisitos mínimos, não um crítico literário. Não dê notas, não escolha vencedores e não julgue beleza, profundidade, humor, impacto, clareza subjetiva, estilo, tema ou preferência do autor. voz_adequada é falsa apenas se o próprio narrador em primeira pessoa for explicitamente feminino; personagens femininas são permitidas. sem_incoerencia_evidente é falsa apenas se houver um erro de linguagem ou uma contradição acidental evidente que impeça a leitura, não por paradoxo, abstração, elipse, ambiguidade, estranheza ou experimentação. sem_copia_evidente é falsa apenas se houver reprodução ou paráfrase claramente reconhecível de um poema de referência. Temas semelhantes não são cópia. Na dúvida aceite. Retorne uma revisão por ID.",{referencias:refs,publicacoes_recentes:history.slice(0,8),candidatos:candidates},1200);
+      const review=await ask("revisao_e_memoria",obj({revisoes:arr(obj({id:{type:"integer"},ideia:str,voz_adequada:{type:"boolean"},sem_incoerencia_evidente:{type:"boolean"},sem_copia_evidente:{type:"boolean"},repeticao_de:str}))}),FORM+"\nVocê é um revisor de requisitos mínimos e de diversidade, não um crítico literário. Não dê notas, não escolha vencedores e não julgue beleza, profundidade, humor, impacto, clareza subjetiva, estilo, tema ou gosto. voz_adequada é falsa apenas se o narrador em primeira pessoa for explicitamente feminino; personagens femininas são permitidas. sem_incoerencia_evidente é falsa apenas se um erro evidente impedir a leitura, não por paradoxo, abstração, elipse, ambiguidade ou experimentação. sem_copia_evidente é falsa apenas por cópia ou paráfrase claramente reconhecível dos originais. Para cada poema registre em ideia uma descrição específica e curta em português, de preferência até 20 palavras, da percepção central e da situação, sem interpretação excessiva. Compare o poema com a memória, as publicações recentes e candidatos anteriores do lote. Em repeticao_de retorne o ID EXATO de uma referência apenas se a percepção específica, o mecanismo poético e/ou a situação central forem suficientemente próximos para parecer uma reformulação. Exemplo: uma lesma atravessando duas placas diferentes com o mesmo efeito poético, ou uma conversa dificultada pela mão do dentista em ambos os casos. Usar o mesmo tema, objeto ou técnica com outra percepção NÃO é repetição. Não proíba temas nem penalize poemas diferentes. Na dúvida aceite e retorne string vazia. IDs da memória começam com T ou N, publicações H e candidatos anteriores do lote B seguidos de hífen e do ID numérico. Nunca indique o próprio candidato ou um candidato posterior. Retorne uma revisão por ID.",{originais:refs,memoria_de_ideias:memory,publicacoes_recentes:published,candidatos:candidates.map(p=>({...p,ref:"B-"+p.id}))},2200);
       const checks=review.revisoes;
-      if(checks.length!==candidates.length||new Set(checks.map(x=>x.id)).size!==candidates.length||!checks.every(x=>candidates.some(p=>p.id===x.id))) fail("Avaliação inválida");
+      if(!Array.isArray(checks)||checks.length!==candidates.length||new Set(checks.map(x=>x.id)).size!==candidates.length||!checks.every(x=>candidates.some(p=>p.id===x.id)&&typeof x.ideia==="string"&&x.ideia.trim()&&typeof x.repeticao_de==="string")) fail("Avaliação inválida");
+      const known=new Set([...memory.map(p=>p.id),...published.map(p=>p.id)]);
       for(const p of candidates){
         const check=checks.find(x=>x.id===p.id);
         if(!check.voz_adequada||!check.sem_incoerencia_evidente||!check.sem_copia_evidente){rejectedReview++;continue;}
-        accepted.push({id:accepted.length+1,poema:p.poema});
+        const repeated=check.repeticao_de.trim();
+        if(repeated&&known.has(repeated)){rejectedIdea++;continue;}
+        // Only treat references to real earlier accepted candidates as valid.
+        accepted.push({id:accepted.length+1,poema:p.poema,ideia:check.ideia.trim()});
+        known.add("B-"+p.id);
       }
     }
     console.log("Poemas válidos: "+accepted.length+"/30");
@@ -100,9 +112,10 @@ async function main() {
   const results=[];
   for(let i=0;i<30;i+=10) results.push({candidatos:accepted.slice(i,i+10)});
   const estimatedUsd=(usage.input*2+usage.output*10)/1e6;
-  const output={modelo:MODEL,modo:"segundo teste livre sem publicação",metodo:"composição livre sem notas ou ranking",versao_calibracao:3,referencias_por_lote:20,poemas_anteriores_para_antirrepeticao:previous.length,rejeicoes:{forma:rejectedForm,repeticao:rejectedDuplicate,revisao_basica:rejectedReview},uso:usage,custo_estimado_usd:estimatedUsd,grupos:results};
+  const output={modelo:MODEL,modo:"terceiro teste sem publicação",metodo:"estímulos opcionais e memória semântica sem ranking",versao_calibracao:4,referencias_por_lote:20,poemas_anteriores_para_antirrepeticao:previous.length,publicacoes_recentes_para_antirrepeticao:published.length,rejeicoes:{forma:rejectedForm,repeticao_textual:rejectedDuplicate,repeticao_de_ideia:rejectedIdea,revisao_basica:rejectedReview},uso:usage,custo_estimado_usd:estimatedUsd,grupos:results};
   const target=process.env.HAIKAI_OUTPUT||path.join(process.cwd(),"haikai-v2-teste.json");
   fs.writeFileSync(target,JSON.stringify(output,null,2),{encoding:"utf8",mode:0o600});
+  console.log("Memória carregada: "+previous.length+" poemas de teste; "+published.length+" publicações recentes. Rejeições por ideia repetida: "+rejectedIdea+"; textuais: "+rejectedDuplicate+"; forma: "+rejectedForm+"; revisão básica: "+rejectedReview);
   console.log("Teste concluído. Chamadas: "+usage.requests+"; entrada: "+usage.input+"; saída: "+usage.output+"; custo estimado sem descontos: US$ "+estimatedUsd.toFixed(4));
 }
 if(require.main===module) main().catch(e=>{console.error("Teste interrompido: "+(e instanceof Error && /^(Configure|AUTORAIS|Corpus|Falha na API|Resposta|Não foi possível|Avaliação)/.test(e.message)?e.message:"erro interno"));process.exitCode=1;});
