@@ -71,8 +71,12 @@ async function main() {
   let previous;
   try {previous=JSON.parse(process.env.HAIKAI_MEMORY_JSON||"");}
   catch {fail("Configure HAIKAI_MEMORY_JSON com a memória dos três testes");}
-  if(!Array.isArray(previous)||previous.length!==90||!previous.every(p=>p&&typeof p.id==="string"&&typeof p.poema==="string"&&p.poema.split("\n").length===3&&typeof p.ideia==="string"&&p.ideia.trim())||new Set(previous.map(p=>p.id)).size!==60)
-    fail("Configure HAIKAI_MEMORY_JSON com 90 poemas e ideias válidos");
+  if(!Array.isArray(previous)) fail("Configure HAIKAI_MEMORY_JSON: esperado um array JSON");
+  console.log("Memória recebida: "+previous.length+" registros; esperado: 90");
+  if(previous.length!==90) fail("Configure HAIKAI_MEMORY_JSON com 90 registros; recebidos: "+previous.length);
+  const invalid=previous.filter(p=>!(p&&typeof p.id==="string"&&typeof p.poema==="string"&&p.poema.split("\n").length===3&&typeof p.ideia==="string"&&p.ideia.trim())).length;
+  if(invalid) fail("Configure HAIKAI_MEMORY_JSON: "+invalid+" registros com estrutura inválida");
+  if(new Set(previous.map(p=>p.id)).size!==90) fail("Configure HAIKAI_MEMORY_JSON: identificadores duplicados");
   const accepted=[];
   const avoid=[...originals,...history,...previous.map(p=>p.poema)];
   const published=history.slice(0,30).map((poema,i)=>({id:"H-"+(i+1),poema}));
