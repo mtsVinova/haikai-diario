@@ -19,16 +19,16 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           AUTORAIS_JSON: ${{ secrets.AUTORAIS_JSON }}
-          HAIKAI_FEEDBACK_JSON: ${{ secrets.HAIKAI_FEEDBACK_JSON }}
+          HAIKAI_MEMORY_JSON: ${{ secrets.HAIKAI_MEMORY_JSON }}
           HAIKAI_TEST_PASSWORD: ${{ secrets.HAIKAI_TEST_PASSWORD }}
         run: |
-          test -n "$OPENAI_API_KEY" && test -n "$AUTORAIS_JSON" && test -n "$HAIKAI_TEST_PASSWORD" || { echo "Secrets de teste incompletos"; exit 1; }
+          test -n "$OPENAI_API_KEY" && test -n "$AUTORAIS_JSON" && test -n "$HAIKAI_MEMORY_JSON" && test -n "$HAIKAI_TEST_PASSWORD" || { echo "Secrets de teste incompletos"; exit 1; }
           node --check scripts/generate-v2.js
-      - name: Gerar 30 poemas livres sem publicar
+      - name: Gerar 30 poemas com memória de ideias sem publicar
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           AUTORAIS_JSON: ${{ secrets.AUTORAIS_JSON }}
-          HAIKAI_FEEDBACK_JSON: ${{ secrets.HAIKAI_FEEDBACK_JSON }}
+          HAIKAI_MEMORY_JSON: ${{ secrets.HAIKAI_MEMORY_JSON }}
           HAIKAI_OUTPUT: ${{ runner.temp }}/haikai-v2-teste.json
         run: node scripts/generate-v2.js
       - name: Criptografar resultado privado
