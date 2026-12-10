@@ -24,7 +24,7 @@ export async function POST(req:NextRequest){
  const allowed=await db("rpc/haikai_login_attempt","POST",{p_bucket:"admin-global"});
  if(!allowed)return reply({error:"Muitas tentativas. Aguarde 15 minutos."},429);
  const password=process.env.ADMIN_PASSWORD;
- if(!password||password.length<12)return reply({error:"Configure uma senha de pelo menos 12 caracteres"},503);
+ if(!password)return reply({error:"Configure a senha administrativa"},503);
  if(typeof b.password!=="string"||!equal(b.password,password))return reply({error:"Senha inválida"},401);
  const exp=String(Date.now()+30*86400000),res=reply({ok:true});
  res.cookies.set(cookie,exp+"."+sign(exp),{httpOnly:true,secure:true,sameSite:"strict",path:"/",maxAge:30*86400});return res;
