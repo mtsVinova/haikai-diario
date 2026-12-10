@@ -2,7 +2,7 @@ name: Validar curadoria
 on:
   push:
     branches: [curadoria-admin]
-    paths: ['.github/workflows/validate-curadoria.yml']
+    paths: ['.github/workflows/validate-curadoria.yml', 'package.json', 'src/**', 'scripts/**', 'tsconfig.json', 'next.config.js']
 permissions:
   contents: read
 jobs:
