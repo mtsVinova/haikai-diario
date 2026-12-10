@@ -12,7 +12,7 @@ async function db(query:string,method="GET",body?:unknown){
  if(!key||!url)throw Error("Banco não configurado");
  const headers:Record<string,string>={apikey:key,"Content-Type":"application/json",Prefer:"return=representation"};
  if(!key.startsWith("sb_secret_"))headers.Authorization="Bearer "+key;
- const res=await fetch(url.replace(/\/$/,"")+"/rest/v1/haikai_curadoria"+query,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});
+ const res=await fetch(url.replace(/\/$/,"")+"/rest/v1/"+(query.startsWith("rpc/")?query:"haikai_curadoria"+query),{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});
  if(!res.ok)throw Error("Banco: HTTP "+res.status);return res.json();
 }
 export async function GET(req:NextRequest){try{if(!authorized(req))return reply({error:"Entre para continuar"},401);return reply(await db("?select=id,pt,status,created_at,queue_position&order=queue_position.asc&limit=1000"));}catch{return reply({error:"Falha na conexão ou configuração"},503);}}
@@ -21,6 +21,8 @@ export async function POST(req:NextRequest){
  if(req.headers.get("origin")!==req.nextUrl.origin)return reply({error:"Origem inválida"},403);
  const b=await req.json();
  if(b.action==="login"){
+ const allowed=await db("rpc/haikai_login_attempt","POST",{p_bucket:"admin-global"});
+ if(!allowed)return reply({error:"Muitas tentativas. Aguarde 15 minutos."},429);
  const password=process.env.ADMIN_PASSWORD;
  if(!password||password.length<12)return reply({error:"Configure uma senha de pelo menos 12 caracteres"},503);
  if(typeof b.password!=="string"||!equal(b.password,password))return reply({error:"Senha inválida"},401);
@@ -38,14 +40,8 @@ export async function POST(req:NextRequest){
  }
  if(b.action==="move"){
  if(!/^[0-9a-f-]{36}$/i.test(b.id||""))return reply({error:"ID inválido"},400);
- const rows=await db("?status=eq.approved&select=id,queue_position&order=queue_position.asc");
- const index=rows.findIndex((p:{id:string})=>p.id===b.id);
- const other=rows[index+(b.direction==="up"?-1:1)];
- if(index<0||!other)return reply({error:"Posição indisponível"},409);
- const row=rows[index];
- await db("?id=eq."+row.id+"&status=eq.approved","PATCH",{queue_position:other.queue_position});
- await db("?id=eq."+other.id+"&status=eq.approved","PATCH",{queue_position:row.queue_position});
- return reply({ok:true});
+ const moved=await db("rpc/haikai_move","POST",{p_id:b.id,p_direction:b.direction});
+ return moved?reply({ok:true}):reply({error:"Posição indisponível"},409);
  }
  if(!/^[0-9a-f-]{36}$/i.test(b.id||""))return reply({error:"ID inválido"},400);
  if(!["approved","rejected","pending"].includes(b.status))return reply({error:"Estado inválido"},400);
