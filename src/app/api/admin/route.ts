@@ -35,7 +35,7 @@ export async function POST(req:NextRequest){
  const count=Number(b.count),token=process.env.GITHUB_CURADORIA_TOKEN;
  if(![5,10,20,30].includes(count))return reply({error:"Quantidade inválida"},400);
  if(!token)return reply({error:"Token de geração ainda não configurado"},503);
- const res=await fetch("https://api.github.com/repos/mtsVinova/haikai-diario/actions/workflows/generate-curadoria.yml/dispatches",{method:"POST",headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},body:JSON.stringify({ref:process.env.CURADORIA_REF||"curadoria-admin",inputs:{quantidade:String(count)}})});
+ const res=await fetch("https://api.github.com/repos/mtsVinova/haikai-diario/actions/workflows/generate-curadoria.yml/dispatches",{method:"POST",headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},body:JSON.stringify({ref:process.env.VERCEL_ENV==="production"?"main":(process.env.CURADORIA_REF||"curadoria-admin"),inputs:{quantidade:String(count)}})});
  return res.ok?reply({ok:true}):reply({error:"GitHub recusou geração: HTTP "+res.status},503);
  }
  if(b.action==="move"){
