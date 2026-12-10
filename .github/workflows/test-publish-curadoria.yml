@@ -1,0 +1,24 @@
+name: Teste de tradução e publicação editorial
+on:
+  push:
+    branches: [curadoria-admin]
+    paths: ['.github/workflows/test-publish-curadoria.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/publish-curadoria.js test
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      - run: |
+          node -e 'const a=require("./data/haikais.json"); if(!a[0].id.startsWith("curadoria-") || !["pt","en","es"].every(k=>a[0][k].split("\n").length===3) || a[0].number!==Math.max(...a.slice(1).map(x=>x.number))+1) process.exit(1); console.log("Formato e numeração validados")'
+          git diff --stat
