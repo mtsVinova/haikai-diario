@@ -1,0 +1,35 @@
+name: Testar conexão Supabase
+on:
+  push:
+    branches: [curadoria-admin]
+    paths: ['.github/workflows/test-supabase.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  connection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verificar acesso privado e tabela
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          const {SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:key}=process.env;
+          if(!url||!key) throw Error('Secrets ausentes');
+          const endpoint=new URL('/rest/v1/haikai_curadoria?select=id,status&limit=1',url);
+          const headers={apikey:key};
+          if(!key.startsWith('sb_secret_')) headers.Authorization='Bearer '+key;
+          const res=await fetch(endpoint,{headers,signal:AbortSignal.timeout(20000)});
+          if(!res.ok) throw Error('Acesso privado: HTTP '+res.status);
+          if(!Array.isArray(await res.json())) throw Error('Resposta inesperada');
+          console.log('Conexão privada e tabela OK');
+          const publicRes=await fetch(endpoint,{signal:AbortSignal.timeout(20000)});
+          if(![401,403].includes(publicRes.status)) throw Error('Acesso sem chave: HTTP '+publicRes.status);
+          console.log('Acesso sem chave bloqueado');
+          JS
