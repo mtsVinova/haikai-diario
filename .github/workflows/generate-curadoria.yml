@@ -1,0 +1,34 @@
+name: Gerar poemas para curadoria
+on:
+  workflow_dispatch:
+    inputs:
+      quantidade:
+        description: Quantidade de poemas
+        type: choice
+        options: ['5','10','20','30']
+        default: '5'
+permissions:
+  contents: read
+concurrency:
+  group: haikai-curadoria-geracao
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/curadoria-admin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --check scripts/generate-curadoria.js
+      - run: node scripts/generate-curadoria.js
+        env:
+          POEM_COUNT: ${{ inputs.quantidade || 5 }}
+          AUTO_STOCK: ${{ github.event_name == 'schedule' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AUTORAIS_JSON: ${{ secrets.AUTORAIS_JSON }}
+          HAIKAI_MEMORY_JSON: ${{ secrets.HAIKAI_MEMORY_JSON }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
