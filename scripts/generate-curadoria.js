@@ -162,8 +162,9 @@ async function db(query,method="GET",body){
  if(!res.ok)fail("Supabase HTTP "+res.status);return res.json();
 }
 async function main(){
- const count=Number(process.env.POEM_COUNT||5);
- if(![5,10,20,30].includes(count))fail("Quantidade inválida");
+ let count=Number(process.env.POEM_COUNT||5);
+ if(process.env.AUTO_STOCK==="true"){const pending=await db("?status=eq.pending&select=id&limit=20");count=Math.max(0,20-pending.length);if(!count){console.log("Estoque completo");return;}}
+ if(!Number.isInteger(count)||count<1||count>30)fail("Quantidade inválida");
  const corpus=JSON.parse(process.env.AUTORAIS_JSON||"null");
  if(!Array.isArray(corpus)||corpus.length!==100)fail("Corpus inválido");
  const originals=corpus.map(p=>p.versos.join("\n"));
@@ -172,12 +173,13 @@ async function main(){
  const rows=await db("?select=id,pt,ideia&order=created_at.desc&limit=120");
  const state={memory:rows.reverse().map(p=>({id:p.id,poema:p.pt,ideia:p.ideia||p.pt.replace(/\n/g," ")}))};
  let total=0;
- for(let i=0;i<count/5;i++){
+ for(let i=0;total<count&&i<Math.ceil(count/5)+4;i++){
  const batch=await fillQueue({state,originals,previous,history,curation:true});
- const inserted=await db("","POST",batch);
+ const inserted=await db("","POST",batch.slice(0,count-total));
  state.memory.push(...inserted.map(p=>({id:p.id,poema:p.pt,ideia:p.ideia})));
  total+=inserted.length;
  }
+ if(total<count)fail("Estoque parcial: "+total);
  console.log("Poemas pendentes adicionados: "+total+"; chamadas: "+usage.requests+"; tokens: "+usage.input+"/"+usage.output);
 }
-if(require.main===module)main().catch(()=>{console.error("Falha na geração editorial; confira configuração e disponibilidade dos serviços");process.exitCode=1;});
+if(require.main===module)main().catch(e=>{console.error("Falha na geração editorial: "+e.message);process.exitCode=1;});
