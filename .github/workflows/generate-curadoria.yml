@@ -1,7 +1,5 @@
 name: Gerar poemas para curadoria
 on:
-  schedule:
-    - cron: "30 15 * * *"
   workflow_dispatch:
     inputs:
       quantidade:
