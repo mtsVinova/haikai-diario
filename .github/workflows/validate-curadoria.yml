@@ -1,0 +1,38 @@
+name: Validar curadoria
+on:
+  push:
+    branches: [curadoria-admin]
+    paths: ['.github/workflows/validate-curadoria.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - run: node --check scripts/generate-curadoria.js && node --check scripts/publish-curadoria.js
+      - name: Validar funções privadas
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          const {SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:key}=process.env;
+          const headers={apikey:key,"Content-Type":"application/json"};
+          if(!key.startsWith("sb_secret_"))headers.Authorization="Bearer "+key;
+          for(const [name,body,expected] of [
+            ["haikai_login_attempt",{p_bucket:"ci-validation-"+process.env.GITHUB_RUN_ID},true],
+            ["haikai_move",{p_id:"00000000-0000-0000-0000-000000000000",p_direction:"up"},false]
+          ]){
+            const res=await fetch(new URL("/rest/v1/rpc/"+name,url),{method:"POST",headers,body:JSON.stringify(body)});
+            if(!res.ok||await res.json()!==expected)throw Error(name+" HTTP "+res.status);
+            console.log(name+" OK");
+          }
+          JS
