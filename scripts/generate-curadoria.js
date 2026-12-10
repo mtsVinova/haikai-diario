@@ -163,7 +163,7 @@ async function db(query,method="GET",body){
 }
 async function main(){
  let count=Number(process.env.POEM_COUNT||5);
- if(process.env.AUTO_STOCK==="true"){const pending=await db("?status=eq.pending&select=id&limit=20");count=Math.max(0,20-pending.length);if(!count){console.log("Estoque completo");return;}}
+ if(process.env.AUTO_STOCK==="true"){const approved=await db("?status=eq.approved&select=id&limit=40");if(approved.length>=40){console.log("Estoque aprovado suficiente para 20 dias");return;}const pending=await db("?status=eq.pending&select=id&limit=20");count=Math.max(0,20-pending.length);if(!count){console.log("Estoque completo");return;}}
  if(!Number.isInteger(count)||count<1||count>30)fail("Quantidade inválida");
  const corpus=JSON.parse(process.env.AUTORAIS_JSON||"null");
  if(!Array.isArray(corpus)||corpus.length!==100)fail("Corpus inválido");
