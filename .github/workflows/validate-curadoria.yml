@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - run: npx tsc --noEmit
       - run: npm run build
       - run: node --check scripts/generate-curadoria.js && node --check scripts/publish-curadoria.js
