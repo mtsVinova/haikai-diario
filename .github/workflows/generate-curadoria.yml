@@ -1,5 +1,7 @@
 name: Gerar poemas para curadoria
 on:
+  schedule:
+    - cron: "30 15 * * *"
   workflow_dispatch:
     inputs:
       quantidade:
@@ -24,7 +26,8 @@ jobs:
       - run: node --check scripts/generate-curadoria.js
       - run: node scripts/generate-curadoria.js
         env:
-          POEM_COUNT: ${{ inputs.quantidade }}
+          POEM_COUNT: ${{ inputs.quantidade || 5 }}
+          AUTO_STOCK: ${{ github.event_name == 'schedule' }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           AUTORAIS_JSON: ${{ secrets.AUTORAIS_JSON }}
           HAIKAI_MEMORY_JSON: ${{ secrets.HAIKAI_MEMORY_JSON }}
