@@ -29,6 +29,24 @@ export async function POST(req:NextRequest){
  }
  if(!authorized(req))return reply({error:"Sessão expirada"},401);
  if(b.action==="logout"){const res=reply({ok:true});res.cookies.delete(cookie);return res;}
+ if(b.action==="generate"){
+ const count=Number(b.count),token=process.env.GITHUB_CURADORIA_TOKEN;
+ if(![5,10,20,30].includes(count))return reply({error:"Quantidade inválida"},400);
+ if(!token)return reply({error:"Token de geração ainda não configurado"},503);
+ const res=await fetch("https://api.github.com/repos/mtsVinova/haikai-diario/actions/workflows/generate-curadoria.yml/dispatches",{method:"POST",headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},body:JSON.stringify({ref:process.env.CURADORIA_REF||"curadoria-admin",inputs:{quantidade:String(count)}})});
+ return res.ok?reply({ok:true}):reply({error:"GitHub recusou geração: HTTP "+res.status},503);
+ }
+ if(b.action==="move"){
+ if(!/^[0-9a-f-]{36}$/i.test(b.id||""))return reply({error:"ID inválido"},400);
+ const rows=await db("?status=eq.approved&select=id,queue_position&order=queue_position.asc");
+ const index=rows.findIndex((p:{id:string})=>p.id===b.id);
+ const other=rows[index+(b.direction==="up"?-1:1)];
+ if(index<0||!other)return reply({error:"Posição indisponível"},409);
+ const row=rows[index];
+ await db("?id=eq."+row.id+"&status=eq.approved","PATCH",{queue_position:other.queue_position});
+ await db("?id=eq."+other.id+"&status=eq.approved","PATCH",{queue_position:row.queue_position});
+ return reply({ok:true});
+ }
  if(!/^[0-9a-f-]{36}$/i.test(b.id||""))return reply({error:"ID inválido"},400);
  if(!["approved","rejected","pending"].includes(b.status))return reply({error:"Estado inválido"},400);
  const pt=typeof b.pt==="string"?b.pt.trim():null;
