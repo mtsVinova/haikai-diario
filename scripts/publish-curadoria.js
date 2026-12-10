@@ -170,6 +170,21 @@ async function main(){
  for(const p of rows)if(history.some(h=>h.id===p.publication_id))await db("?id=eq."+p.id+"&status=eq.publishing","PATCH",{status:"published",published_at:new Date().toISOString()});
  return;
  }
+ if(mode==="test"){
+ const rows=await db("?status=eq.approved&order=queue_position.asc&limit=1");
+ if(!rows.length)fail("Fila de teste vazia");
+ const p=rows[0];
+ if(!lines(p.pt.split("\n")))fail("Poema inválido");
+ const t=await ask("traducoes",translationSchema,FORM+" Recrie o poema em inglês e espanhol naturais, preservando sentido, voz e três versos. Não altere o português.",{poemas:[{id:1,poema:p.pt}]},2200);
+ const tr=t.traducoes?.[0];
+ if(t.traducoes?.length!==1||tr.id!==1||!lines(tr.en)||!lines(tr.es))fail("Tradução inválida");
+ const entry={id:"curadoria-"+p.id,date:new Date().toISOString().slice(0,10),number:Math.max(0,...history.map(h=>h.number||0))+1,pt:p.pt,en:lines(tr.en),es:lines(tr.es)};
+ if(history.some(h=>h.id===entry.id))fail("Publicação duplicada");
+ history.unshift(entry);
+ fs.writeFileSync(DATA_PATH,JSON.stringify(history,null,2),"utf8");
+ console.log("Teste: seleção, tradução e JSON preparados; fila preservada");
+ return;
+ }
  const pending=await db("?status=eq.publishing&order=queue_position.asc&limit=1");
  let p=pending[0];
  if(p&&history.some(h=>h.id===p.publication_id)){
