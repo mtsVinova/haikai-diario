@@ -185,6 +185,11 @@ async function main(){
  console.log("Teste: seleção, tradução e JSON preparados; fila preservada");
  return;
  }
+ const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ if(history.filter(h=>h.date===today).length>=2){
+ console.log("Limite diário de dois haikais atingido");
+ return;
+ }
  const pending=await db("?status=eq.publishing&order=queue_position.asc&limit=1");
  let p=pending[0];
  if(p&&history.some(h=>h.id===p.publication_id)){
@@ -206,7 +211,7 @@ async function main(){
  await db("?id=eq."+p.id+"&status=eq.publishing","PATCH",{en:p.en,es:p.es});
  }
  if(!lines(p.en.split("\n"))||!lines(p.es.split("\n")))fail("Tradução inválida");
- history.unshift({id:p.publication_id,date:new Date().toISOString().slice(0,10),number:Math.max(0,...history.map(h=>h.number||0))+1,pt:p.pt,en:p.en,es:p.es});
+ history.unshift({id:p.publication_id,date:today,number:Math.max(0,...history.map(h=>h.number||0))+1,pt:p.pt,en:p.en,es:p.es});
  fs.writeFileSync(DATA_PATH,JSON.stringify(history,null,2),"utf8");
  console.log("Publicação preparada");
 }
