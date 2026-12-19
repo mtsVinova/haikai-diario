@@ -44,6 +44,11 @@ export async function POST(req:NextRequest){
  return moved?reply({ok:true}):reply({error:"Posição indisponível"},409);
  }
  if(!/^[0-9a-f-]{36}$/i.test(b.id||""))return reply({error:"ID inválido"},400);
+ if(b.action==="delete"){
+ if(typeof b.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b.id))return reply({error:"ID inválido"},400);
+ const rows=await db("?id=eq."+b.id+"&status=eq.rejected","DELETE");
+ return rows.length?reply({ok:true}):reply({error:"Poema não encontrado ou não está reprovado"},409);
+ }
  if(!["approved","rejected","pending"].includes(b.status))return reply({error:"Estado inválido"},400);
  const pt=typeof b.pt==="string"?b.pt.trim():null;
  if(pt!==null&&(pt.length>2000||pt.split("\n").length!==3||!pt.split("\n").every((s:string)=>/^[\p{L}\p{M}]+(?: +[\p{L}\p{M}]+)*$/u.test(s))))return reply({error:"Use três versos sem pontuação"},400);
